@@ -37,6 +37,7 @@ Prevents the system from prematurely terminating Google Photos backup tasks whil
 *   Android 8.0 (Oreo) or higher.
 *   **LSPosed** environment configured and active.
 *   Google Photos installed (`com.google.android.apps.photos`).
+    *   **Recommended Version**: `7.87.0.957333026-52161930` (Tested).
 
 ## Installation
 

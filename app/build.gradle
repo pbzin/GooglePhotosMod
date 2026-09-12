@@ -4,13 +4,13 @@ plugins {
 
 android {
     namespace 'com.pbzin.googlephotosmod'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.pbzin.googlephotosmod"
         minSdk 26
-        targetSdk 34
-        versionCode 1
+        targetSdk 36
+        versionCode 10
         versionName "1.0"
     }
 
@@ -24,7 +24,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    // kotlinOptions is no longer required with AGP 9.0+ built-in Kotlin support
 }
 
 dependencies {
