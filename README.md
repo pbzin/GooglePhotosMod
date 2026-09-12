@@ -8,6 +8,14 @@
   <a href="https://github.com/pbzin/GooglePhotosMod/releases">
     <img src="https://img.shields.io/github/downloads/pbzin/GooglePhotosMod/total?style=flat&color=0e75b6&label=downloads" alt="Downloads" />
   </a>
+  &nbsp;
+  <a href="https://github.com/Xposed-Modules-Repo/io.github.pbzin.googlephotosmod">
+    <img src="https://api.visitorbadge.io/api/visitors?path=https%3A%2F%2Fgithub.com%2FXposed-Modules-Repo%2Fio.github.pbzin.googlephotosmod&label=lsposed%20repo%20views&countColor=%230e75b6&style=flat" alt="LSPosed Repo Views" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/Xposed-Modules-Repo/io.github.pbzin.googlephotosmod">
+    <img src="https://img.shields.io/github/downloads/Xposed-Modules-Repo/io.github.pbzin.googlephotosmod/total?style=flat&color=0e75b6&label=lsposed%20downloads" alt="LSPosed Downloads" />
+  </a>
 </p>
 
 # GooglePhotosMod
@@ -36,16 +44,6 @@ Prevents the system from prematurely terminating Google Photos backup tasks whil
 2.  Install the module and enable it in the LSPosed manager, selecting Google Photos as the scope.
 3.  Restart Google Photos (Force Stop) for changes to take effect.
 4.  Access the module settings to enable or disable the available mods.
-
-## Development and Build
-
-The project uses **Android Gradle Plugin 9.3.1** with native Kotlin support and **Gradle 9.5.0**.
-
-```bash
-./gradlew app:assembleDebug
-```
-
-The final APK will be generated at: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
 *Note: This project is an Xposed module and has no official affiliation with Google.*
