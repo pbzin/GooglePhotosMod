@@ -38,7 +38,7 @@
             android:name=".SettingsReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.pbzin.googlephotosmod.action.REQUEST_SETTINGS" />
+                <action android:name="io.github.pbzin.googlephotosmod.action.REQUEST_SETTINGS" />
             </intent-filter>
         </receiver>
 
