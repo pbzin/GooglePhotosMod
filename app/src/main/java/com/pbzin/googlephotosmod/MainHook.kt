@@ -91,6 +91,21 @@ class MainHook : IXposedHookLoadPackage {
                         val view = param.thisObject as? View ?: return
                         val canvas = param.args.firstOrNull() as? Canvas ?: return
 
+                        // Read the bound Photos item first. In the installed 8.4 APK,
+                        // its MediaDetails model is defpackage.zdu and its displayName
+                        // is field `a`; this avoids relying on stale pre-8.x accessors.
+                        val boundFilename = findFilenameInBoundItem(view)
+                        if (!boundFilename.isNullOrBlank()) {
+                            XposedHelpers.setAdditionalInstanceField(
+                                view,
+                                CACHE_MEDIA_ID,
+                                System.identityHashCode(view)
+                            )
+                            XposedHelpers.setAdditionalInstanceField(view, CACHE_TITLE, boundFilename)
+                            drawTitleLabel(canvas, boundFilename, view.width, view.height, view.resources.displayMetrics.density)
+                            return
+                        }
+
                         val media = findBoundMedia(view) ?: run {
                             clearCache(view)
                             return
@@ -362,13 +377,23 @@ class MainHook : IXposedHookLoadPackage {
     }
 
     private fun findFilenameInBoundItem(view: View): String? {
+        val item = findAdapterItemForView(view) ?: return null
+        return findFilenameString(item, 0, Collections.newSetFromMap(IdentityHashMap()))
+    }
+
+    private fun findAdapterItemForView(view: View): Any? {
         var parent: Any? = view.parent
         var attempts = 0
         while (parent != null && attempts++ < 8) {
             if (parent.javaClass.name.contains("RecyclerView")) {
-                val holder = findHolderFromLayoutParams(view) ?: return null
-                val item = findAdapterItem(holder) ?: return null
-                return findFilenameString(item, 0, Collections.newSetFromMap(IdentityHashMap()))
+                val holder = findHolderFromLayoutParams(view) ?: try {
+                    XposedHelpers.callMethod(parent, "getChildViewHolder", view)
+                } catch (_: Throwable) {
+                    null
+                }
+                // Search from the holder itself. Choosing a guessed obfuscated
+                // field here can select a wrapper unrelated to the bound item.
+                return holder
             }
             parent = (parent as? View)?.parent
         }
@@ -381,10 +406,10 @@ class MainHook : IXposedHookLoadPackage {
         visited: MutableSet<Any>
     ): String? {
         if (target == null || depth > 6 || !visited.add(target)) return null
-        // Google Photos 8.4 stores the original media name in its MediaDetails
-        // model (defpackage.bpej). Its public field is obfuscated to `a` in the
-        // APK, so look for the model by its concrete class and read that field.
-        if (target.javaClass.name == "defpackage.bpej") {
+        // Google Photos 8.4 MediaDetails (defpackage.zdu) stores displayName in `a`.
+        // bpej is the upload-side MediaDetails model and remains a compatible fallback.
+        if (target.javaClass.name == "defpackage.zdu" ||
+            target.javaClass.name == "defpackage.bpej") {
             val fileName = readField(target, "a") as? String
             if (isVideoFilename(fileName)) return fileName
         }
