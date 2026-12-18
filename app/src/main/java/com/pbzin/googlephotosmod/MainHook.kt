@@ -381,11 +381,16 @@ class MainHook : IXposedHookLoadPackage {
         visited: MutableSet<Any>
     ): String? {
         if (target == null || depth > 6 || !visited.add(target)) return null
+        // Google Photos 8.4 stores the original media name in its MediaDetails
+        // model (defpackage.bpej). Its public field is obfuscated to `a` in the
+        // APK, so look for the model by its concrete class and read that field.
+        if (target.javaClass.name == "defpackage.bpej") {
+            val fileName = readField(target, "a") as? String
+            if (isVideoFilename(fileName)) return fileName
+        }
         if (target is String) {
             val value = target.trim()
-            if (value.length <= 260 &&
-                Regex("(?i).+\\.(mp4|mkv|avi|mov|webm|m4v|3gp|ts)$").matches(value)
-            ) return value
+            if (isVideoFilename(value)) return value
             return null
         }
         if (target.javaClass.isPrimitive || target is Number || target is Boolean ||
@@ -414,6 +419,12 @@ class MainHook : IXposedHookLoadPackage {
             type = type.superclass
         }
         return null
+    }
+
+    private fun isVideoFilename(value: String?): Boolean {
+        val name = value?.trim() ?: return false
+        return name.length <= 260 &&
+            Regex("(?i).+\\.(mp4|mkv|avi|mov|webm|m4v|3gp|ts)$").matches(name)
     }
 
     private fun findMediaCandidate(value: Any?, depth: Int): Any? {
