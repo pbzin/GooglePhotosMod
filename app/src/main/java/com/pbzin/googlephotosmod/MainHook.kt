@@ -92,7 +92,7 @@ class MainHook : IXposedHookLoadPackage {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val view = param.thisObject as? View ?: return
                         val canvas = param.args.firstOrNull() as? Canvas ?: return
-                        if (!isAlbumActivity(view)) return
+                        if (!isSupportedGridActivity(view)) return
                         if (drawHookLogCount.getAndIncrement() < 8) {
                             XposedBridge.log(
                                 "GooglePhotosMod: draw invoked view=${view.javaClass.name} " +
@@ -101,13 +101,13 @@ class MainHook : IXposedHookLoadPackage {
                             )
                         }
 
-                        val media = findMediaInAlbumGrid(view) ?: findBoundMedia(view) ?: run {
+                        val media = findMediaInSupportedGrid(view) ?: findBoundMedia(view) ?: run {
                             clearCache(view)
                             return
                         }
                         if (albumDrawLogCount.getAndIncrement() < 5) {
                             XposedBridge.log(
-                                "GooglePhotosMod: album grid media=${media.javaClass.name} " +
+                                "GooglePhotosMod: supported grid media=${media.javaClass.name} " +
                                     "video=${isVideoMedia(media)}"
                             )
                         }
@@ -376,7 +376,7 @@ class MainHook : IXposedHookLoadPackage {
         return null
     }
 
-    private fun findMediaInAlbumGrid(view: View): Any? {
+    private fun findMediaInSupportedGrid(view: View): Any? {
         val parent = view.parent ?: return null
         val holder = try {
             XposedHelpers.callMethod(parent, "l", view)
@@ -387,11 +387,16 @@ class MainHook : IXposedHookLoadPackage {
         return readField(adapterItem, "a")
     }
 
-    private fun isAlbumActivity(view: View): Boolean {
+    private fun isSupportedGridActivity(view: View): Boolean {
+        val supportedActivities = setOf(
+            "com.google.android.apps.photos.envelope.AlbumActivity",
+            // Recently Added is exposed from the Search Explore page.
+            "com.google.android.apps.photos.search.SearchActivity"
+        )
         var context: Context? = view.context
         repeat(8) {
             if (context is Activity) {
-                return context.javaClass.name == "com.google.android.apps.photos.envelope.AlbumActivity"
+                return context.javaClass.name in supportedActivities
             }
             context = (context as? ContextWrapper)?.baseContext
         }
@@ -592,9 +597,8 @@ class MainHook : IXposedHookLoadPackage {
             filenameExecutor.execute {
                 try {
                     val featureClass = findFilenameFeatureClass(media, classLoader)
-                    // AlbumActivity binds AllMediaCore items (puz) with an empty feature set.
-                    // Photos' own loading path converts that core item to its identifier with
-                    // zky.c(), then fetches requested features through zkr.u().
+                    // If the grid binds a lightweight core item with an empty feature set,
+                    // load the requested feature from Photos' complete media object.
                     val identifier = callStaticAny(
                         findPhotosClass("zky", classLoader), arrayOf("c"), media
                     )
@@ -611,7 +615,7 @@ class MainHook : IXposedHookLoadPackage {
                     val name = readFeatureFilename(feature)
                     if (featureFetchLogCount.getAndIncrement() < 10) {
                         XposedBridge.log(
-                            "GooglePhotosMod: album filename fetch media=${media.javaClass.name} " +
+                            "GooglePhotosMod: grid filename fetch media=${media.javaClass.name} " +
                                 "complete=${completeMedia.javaClass.name} feature=${feature != null} " +
                                 "filename=${!name.isNullOrBlank()}"
                         )

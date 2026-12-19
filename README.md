@@ -25,8 +25,8 @@ Mods and enhancements for the Google Photos app via LSPosed. This module adds us
 ## Features (Hooks)
 
 ### 🎥 Real Filename Display
-Displays the original video filename (e.g., `video_01.mp4`, `vacation.mkv`) directly on Google Photos album grids.
-*   **How it works**: Hooks into `PhotoCellView.draw` in `AlbumActivity` and loads each album media item's filename for quick identification without opening details.
+Displays the original video filename (e.g., `video_01.mp4`, `vacation.mkv`) directly on Google Photos album grids and the Recently Added section.
+*   **How it works**: Uses `PhotoCellView.draw` in `AlbumActivity` and `SearchActivity` to load each media item's filename for quick identification without opening details.
 
 ### ⏳ Backup Optimization (Smart Hold)
 Prevents the system from prematurely terminating Google Photos backup tasks while data transfer is still active.
@@ -37,7 +37,7 @@ Prevents the system from prematurely terminating Google Photos backup tasks whil
 *   Android 8.0 (Oreo) or higher.
 *   **LSPosed** environment configured and active.
 *   Google Photos installed (`com.google.android.apps.photos`).
-    *   **Compatible Google Photos version (tested)**: `8.4.0.1038368332` (album filename display confirmed).
+    *   **Compatible Google Photos version (tested)**: `8.4.0.1038368332` (album and Recently Added filename display tested).
 
 ## Installation
 
