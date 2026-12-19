@@ -4,11 +4,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.app.Activity
 import android.app.AndroidAppHelper
 import android.app.job.JobParameters
 import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
@@ -90,6 +92,7 @@ class MainHook : IXposedHookLoadPackage {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val view = param.thisObject as? View ?: return
                         val canvas = param.args.firstOrNull() as? Canvas ?: return
+                        if (!isAlbumActivity(view)) return
                         if (drawHookLogCount.getAndIncrement() < 8) {
                             XposedBridge.log(
                                 "GooglePhotosMod: draw invoked view=${view.javaClass.name} " +
@@ -98,21 +101,15 @@ class MainHook : IXposedHookLoadPackage {
                             )
                         }
 
-                        val boundFilename = findFilenameInBoundItem(view, lpparam.classLoader)
-                        if (!boundFilename.isNullOrBlank()) {
-                            XposedHelpers.setAdditionalInstanceField(
-                                view,
-                                CACHE_MEDIA_ID,
-                                System.identityHashCode(view)
-                            )
-                            XposedHelpers.setAdditionalInstanceField(view, CACHE_TITLE, boundFilename)
-                            drawTitleLabel(canvas, boundFilename, view.width, view.height, view.resources.displayMetrics.density)
-                            return
-                        }
-
-                        val media = findBoundMedia(view) ?: run {
+                        val media = findMediaInAlbumGrid(view) ?: findBoundMedia(view) ?: run {
                             clearCache(view)
                             return
+                        }
+                        if (albumDrawLogCount.getAndIncrement() < 5) {
+                            XposedBridge.log(
+                                "GooglePhotosMod: album grid media=${media.javaClass.name} " +
+                                    "video=${isVideoMedia(media)}"
+                            )
                         }
 
                         val mediaIdentity = System.identityHashCode(media)
@@ -125,8 +122,7 @@ class MainHook : IXposedHookLoadPackage {
                         val title = if (cachedIdentity == mediaIdentity && !cachedTitle.isNullOrBlank()) {
                             cachedTitle
                         } else if (isVideoMedia(media)) {
-                            val resolved = findFilenameInBoundItem(view, lpparam.classLoader)
-                                ?: resolveVideoTitle(media, view, lpparam.classLoader)
+                            val resolved = resolveVideoTitle(media, view, lpparam.classLoader)
                             XposedHelpers.setAdditionalInstanceField(view, CACHE_MEDIA_ID, mediaIdentity)
                             XposedHelpers.setAdditionalInstanceField(view, CACHE_TITLE, resolved)
                             resolved
@@ -380,52 +376,26 @@ class MainHook : IXposedHookLoadPackage {
         return null
     }
 
-    private fun findFilenameInBoundItem(view: View, classLoader: ClassLoader): String? {
-        fun miss(reason: String): String? {
-            if (filenameLookupLogCount.getAndIncrement() < 5) {
-                XposedBridge.log("GooglePhotosMod: filename path $reason")
-            }
-            return null
-        }
-        val parent = view.parent ?: return miss("no parent")
+    private fun findMediaInAlbumGrid(view: View): Any? {
+        val parent = view.parent ?: return null
         val holder = try {
             XposedHelpers.callMethod(parent, "l", view)
-        } catch (t: Throwable) {
-            return miss("holder lookup failed on ${parent.javaClass.name}: ${t.javaClass.simpleName}")
+        } catch (_: Throwable) { return null }
+        if (holder.javaClass.simpleName != "avtp") return null
+        val adapterItem = readField(holder, "T") ?: return null
+        if (adapterItem.javaClass.simpleName != "avrh") return null
+        return readField(adapterItem, "a")
+    }
+
+    private fun isAlbumActivity(view: View): Boolean {
+        var context: Context? = view.context
+        repeat(8) {
+            if (context is Activity) {
+                return context.javaClass.name == "com.google.android.apps.photos.envelope.AlbumActivity"
+            }
+            context = (context as? ContextWrapper)?.baseContext
         }
-        if (holder.javaClass.simpleName != "avtp") return miss("unexpected holder=${holder.javaClass.name}")
-        val adapterItem = readField(holder, "T") ?: return miss("holder item is null")
-        if (adapterItem.javaClass.simpleName != "avrh") return miss("unexpected item=${adapterItem.javaClass.name}")
-        val media = readField(adapterItem, "a") ?: return miss("item media is null")
-        return try {
-            // AlbumActivity binds a lightweight AllMediaCore (puz) whose feature set is empty.
-            // The complete feature is loaded asynchronously by resolveVideoTitle().
-            val coreMedia = media
-            val mediaLoader = coreMedia.javaClass.classLoader ?: classLoader
-            if (filenameLookupLogCount.getAndIncrement() < 5) {
-                val classMethods = coreMedia.javaClass.methods
-                    .filter { it.parameterTypes.contentEquals(arrayOf(Class::class.java)) }
-                    .joinToString { "${it.name}->${it.returnType.name}" }
-                XposedBridge.log(
-                    "GooglePhotosMod: media=${coreMedia.javaClass.name} loader=${mediaLoader.javaClass.name} " +
-                        "hookLoader=${classLoader.javaClass.name} interfaces=${coreMedia.javaClass.interfaces.joinToString { it.name }} " +
-                        "classMethods=$classMethods"
-                )
-            }
-            val filenameFeatureClass = try {
-                mediaLoader.loadClass("akby")
-            } catch (_: ClassNotFoundException) {
-                mediaLoader.loadClass("defpackage.akby")
-            }
-            val feature = XposedHelpers.callMethod(coreMedia, "c", filenameFeatureClass)
-            val filename = readField(feature, "a") as? String
-            filename?.trim()?.takeIf { isVideoFilename(it) } ?: miss("feature=${feature?.javaClass?.name ?: "missing"} media=${coreMedia.javaClass.name} has no video filename")
-        } catch (t: Throwable) {
-            if (filenameLookupLogCount.getAndIncrement() < 3) {
-                XposedBridge.log("GooglePhotosMod: filename lookup failed: ${t.javaClass.name}: ${t.message}")
-            }
-            null
-        }
+        return false
     }
 
     private fun findFilenameString(
@@ -639,6 +609,13 @@ class MainHook : IXposedHookLoadPackage {
                     ) ?: throw IllegalStateException("complete media is null")
                     val feature = findFeature(completeMedia, featureClass)
                     val name = readFeatureFilename(feature)
+                    if (featureFetchLogCount.getAndIncrement() < 10) {
+                        XposedBridge.log(
+                            "GooglePhotosMod: album filename fetch media=${media.javaClass.name} " +
+                                "complete=${completeMedia.javaClass.name} feature=${feature != null} " +
+                                "filename=${!name.isNullOrBlank()}"
+                        )
+                    }
                     name?.trim()?.takeIf { isVideoFilename(it) }?.let { filenameCache[key] = it }
                     view.postInvalidate()
                 } catch (t: Throwable) {
@@ -833,6 +810,8 @@ class MainHook : IXposedHookLoadPackage {
     companion object {
         private val filenameLookupLogCount = java.util.concurrent.atomic.AtomicInteger()
         private val drawHookLogCount = java.util.concurrent.atomic.AtomicInteger()
+        private val albumDrawLogCount = java.util.concurrent.atomic.AtomicInteger()
+        private val featureFetchLogCount = java.util.concurrent.atomic.AtomicInteger()
         private const val CACHE_MEDIA_ID = "google_photos_mod_media_identity"
         private const val CACHE_TITLE = "google_photos_mod_video_title"
         private const val MIN_UPLOAD_TRAFFIC_BYTES = 32L * 1024L
