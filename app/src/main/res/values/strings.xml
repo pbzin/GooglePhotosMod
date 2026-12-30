@@ -1,8 +1,11 @@
 <resources>
     <string name="app_name">Google Photos Mod</string>
     <string name="settings_title">LSPosed module settings</string>
-    <string name="hold_backup_job_title">Keep upload Job active under pressure</string>
+    <string name="hold_backup_job_title">Smart backup</string>
     <string name="hold_backup_job_on">Temporary upload retention enabled</string>
     <string name="hold_backup_job_off">Upload retention disabled</string>
-    <string name="hold_backup_job_desc">Applies only to known backup Jobs and only when there is recent traffic. Termination is delayed once for up to 60 seconds.</string>
+    <string name="hold_backup_job_desc">Keeps known backup tasks active while data is being uploaded. Delays termination once, for up to 60 seconds.</string>
+    <string name="author_link">Made by Pbzin</string>
+    <string name="author_link_description">Open Pbzin’s GitHub profile</string>
+    <string name="no_browser">No browser is available.</string>
 </resources>

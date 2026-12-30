@@ -1,0 +1,13 @@
+<resources>
+    <color name="mod_primary">#255DA9</color>
+    <color name="mod_on_primary">#FFFFFF</color>
+    <color name="mod_primary_container">#D7E3FF</color>
+    <color name="mod_on_primary_container">#001B40</color>
+    <color name="mod_secondary_container">#DCE3F2</color>
+    <color name="mod_on_secondary_container">#171F31</color>
+    <color name="mod_surface">#FAF9FF</color>
+    <color name="mod_on_surface">#1A1B20</color>
+    <color name="mod_surface_variant">#E1E3ED</color>
+    <color name="mod_on_surface_variant">#44474F</color>
+    <color name="mod_outline">#747780</color>
+</resources>

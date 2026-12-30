@@ -1,0 +1,18 @@
+<resources>
+    <style name="Theme.GooglePhotosMod" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/mod_primary</item>
+        <item name="colorOnPrimary">@color/mod_on_primary</item>
+        <item name="colorPrimaryContainer">@color/mod_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/mod_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/mod_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/mod_on_secondary_container</item>
+        <item name="colorSurface">@color/mod_surface</item>
+        <item name="colorOnSurface">@color/mod_on_surface</item>
+        <item name="colorSurfaceVariant">@color/mod_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/mod_on_surface_variant</item>
+        <item name="colorOutline">@color/mod_outline</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

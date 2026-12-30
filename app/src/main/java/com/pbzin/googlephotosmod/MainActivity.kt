@@ -1,15 +1,22 @@
 package com.pbzin.googlephotosmod
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import java.io.File
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.materialswitch.MaterialSwitch
 
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,25 +29,21 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences(ModuleSettings.PREFS_NAME, Context.MODE_PRIVATE)
         }
 
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 36, 32, 24)
+        DynamicColors.applyToActivityIfAvailable(this)
+        configureWindow()
+        setContentView(R.layout.activity_main)
+
+        val scroll = findViewById<android.widget.ScrollView>(R.id.settings_scroll)
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
         }
+        ViewCompat.requestApplyInsets(scroll)
 
-        content.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 22f
-        }, matchParams())
-
-        content.addView(TextView(this).apply {
-            text = getString(R.string.settings_title)
-            textSize = 15f
-            alpha = 0.7f
-        }, matchParams())
-
-        content.addView(SwitchCompat(this).apply {
-            text = getString(R.string.hold_backup_job_title)
-            textSize = 16f
+        findViewById<MaterialSwitch>(R.id.hold_backup_job).apply {
             isChecked = preferences.getBoolean(ModuleSettings.HOLD_BACKUP_JOB, false)
             setOnCheckedChangeListener { _, enabled ->
                 preferences.edit()
@@ -54,30 +57,37 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = 32
-        })
+        }
 
-        content.addView(TextView(this).apply {
-            text = getString(R.string.hold_backup_job_desc)
-            textSize = 14f
-            alpha = 0.75f
-        }, matchParams().apply { topMargin = 8 })
+        findViewById<MaterialButton>(R.id.author_link).setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/pbzin")))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.no_browser, Toast.LENGTH_SHORT).show()
+            }
+        }
 
-        setContentView(content)
         makePreferencesReadable()
         broadcastSettings(
             preferences.getBoolean(ModuleSettings.HOLD_BACKUP_JOB, false)
         )
     }
 
-    private fun matchParams() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    )
+    @Suppress("DEPRECATION")
+    private fun configureWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK !=
+            Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
 
     private fun makePreferencesReadable() {
         try {
