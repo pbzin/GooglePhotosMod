@@ -14,6 +14,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.SystemClock
+import android.util.LruCache
 import android.net.TrafficStats
 import android.view.View
 import android.provider.MediaStore
@@ -28,14 +30,15 @@ import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam
 
 /**
- * Shows the real filename of video items in the Google Photos grid.
+ * Shows the real filename of photo and video items in supported Google Photos grids.
  */
 class MainHook : IXposedHookLoadPackage {
     private var textPaint: Paint? = null
     private var backgroundPaint: Paint? = null
     private var loggedFilenameLoad = false
-    private val filenameCache = ConcurrentHashMap<Long, String>()
-    private val filenameLoads = ConcurrentHashMap.newKeySet<Long>()
+    private val filenameCache = LruCache<Any, String>(2048)
+    private val filenameRetryAfter = LruCache<Any, Long>(2048)
+    private val filenameLoads = ConcurrentHashMap.newKeySet<Any>()
     private val mediaStoreFilenameCache = ConcurrentHashMap<Long, String>()
     private val filenameExecutor = Executors.newSingleThreadExecutor()
     private val backupJobExecutor = Executors.newSingleThreadScheduledExecutor()
@@ -121,15 +124,11 @@ class MainHook : IXposedHookLoadPackage {
                         val cachedTitle = XposedHelpers.getAdditionalInstanceField(view, CACHE_TITLE) as? String
                         val title = if (cachedIdentity == mediaIdentity && !cachedTitle.isNullOrBlank()) {
                             cachedTitle
-                        } else if (isVideoMedia(media)) {
-                            val resolved = resolveVideoTitle(media, view, lpparam.classLoader)
+                        } else {
+                            val resolved = resolveMediaTitle(media, view, lpparam.classLoader)
                             XposedHelpers.setAdditionalInstanceField(view, CACHE_MEDIA_ID, mediaIdentity)
                             XposedHelpers.setAdditionalInstanceField(view, CACHE_TITLE, resolved)
                             resolved
-                        } else {
-                            XposedHelpers.setAdditionalInstanceField(view, CACHE_MEDIA_ID, mediaIdentity)
-                            XposedHelpers.setAdditionalInstanceField(view, CACHE_TITLE, null)
-                            null
                         }
 
                         if (!title.isNullOrBlank()) {
@@ -442,11 +441,8 @@ class MainHook : IXposedHookLoadPackage {
         return null
     }
 
-    private fun isVideoFilename(value: String?): Boolean {
-        val name = value?.trim() ?: return false
-        return name.length <= 260 &&
-            Regex("(?i).+\\.(mp4|mkv|avi|mov|webm|m4v|3gp|ts)$").matches(name)
-    }
+    private fun isVideoFilename(value: String?): Boolean =
+        MediaFilename.validated(value, isVideo = true) != null
 
     private fun findMediaCandidate(value: Any?, depth: Int): Any? {
         if (value == null) return null
@@ -501,14 +497,16 @@ class MainHook : IXposedHookLoadPackage {
         return false
     }
 
-    private fun resolveVideoTitle(media: Any, view: View, classLoader: ClassLoader): String? {
+    private fun resolveMediaTitle(media: Any, view: View, classLoader: ClassLoader): String? {
         return try {
+            val isVideo = isVideoMedia(media)
             val filenameFeatureClass = findFilenameFeatureClass(media, classLoader)
             val feature = findFeature(media, filenameFeatureClass)
-            val name = readFeatureFilename(feature)
-            name?.trim()?.takeIf { isVideoFilename(it) }
-                ?: loadCompleteFilename(media, view, classLoader)
-                ?: if (isVideoMedia(media)) queryMediaStoreFilename(view, media) else null
+                ?.takeIf { filenameFeatureClass.isInstance(it) }
+            MediaFilename.validated(readFeatureFilename(feature), isVideo)
+                ?: loadCompleteFilename(media, view, classLoader, isVideo)
+                // Keep the existing video fallback. Do not guess photo names from timestamps.
+                ?: if (isVideo) queryMediaStoreFilename(view, media) else null
         } catch (_: Throwable) {
             null
         }
@@ -589,19 +587,23 @@ class MainHook : IXposedHookLoadPackage {
         return null
     }
 
-    private fun loadCompleteFilename(media: Any, view: View, classLoader: ClassLoader): String? {
-        val key = mediaKey(media) ?: return null
-
-        filenameCache[key]?.let { return it }
-        if (filenameLoads.add(key)) {
+    private fun loadCompleteFilename(media: Any, view: View, classLoader: ClassLoader, isVideo: Boolean): String? {
+        // The loader already requires Photos' logical identifier. Reuse its equality
+        // contract for the cache instead of a reflected Long (which can be a timestamp).
+        val identifier = try {
+            callStaticAny(findPhotosClass("zky", classLoader), arrayOf("c"), media)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val key = identifier to isVideo
+        filenameCache.get(key)?.let { return it }
+        if ((filenameRetryAfter.get(key) ?: 0L) > SystemClock.elapsedRealtime()) return null
+        if (filenameLoads.size < 64 && filenameLoads.add(key)) {
             filenameExecutor.execute {
                 try {
                     val featureClass = findFilenameFeatureClass(media, classLoader)
                     // If the grid binds a lightweight core item with an empty feature set,
                     // load the requested feature from Photos' complete media object.
-                    val identifier = callStaticAny(
-                        findPhotosClass("zky", classLoader), arrayOf("c"), media
-                    )
                     val requestBuilder = XposedHelpers.newInstance(
                         findPhotosClass("zio", classLoader), true
                     )
@@ -612,7 +614,8 @@ class MainHook : IXposedHookLoadPackage {
                         view.context, identifier, request
                     ) ?: throw IllegalStateException("complete media is null")
                     val feature = findFeature(completeMedia, featureClass)
-                    val name = readFeatureFilename(feature)
+                        ?.takeIf { featureClass.isInstance(it) }
+                    val name = MediaFilename.validated(readFeatureFilename(feature), isVideo)
                     if (featureFetchLogCount.getAndIncrement() < 10) {
                         XposedBridge.log(
                             "GooglePhotosMod: grid filename fetch media=${media.javaClass.name} " +
@@ -620,9 +623,15 @@ class MainHook : IXposedHookLoadPackage {
                                 "filename=${!name.isNullOrBlank()}"
                         )
                     }
-                    name?.trim()?.takeIf { isVideoFilename(it) }?.let { filenameCache[key] = it }
-                    view.postInvalidate()
+                    if (name != null) {
+                        filenameCache.put(key, name)
+                        filenameRetryAfter.remove(key)
+                        view.postInvalidate()
+                    } else {
+                        filenameRetryAfter.put(key, SystemClock.elapsedRealtime() + 30_000L)
+                    }
                 } catch (t: Throwable) {
+                    filenameRetryAfter.put(key, SystemClock.elapsedRealtime() + 30_000L)
                     if (!loggedFilenameLoad) {
                         XposedBridge.log("GooglePhotosMod: filename feature load failed: ${t.javaClass.name}: ${t.message}")
                         loggedFilenameLoad = true
@@ -632,7 +641,7 @@ class MainHook : IXposedHookLoadPackage {
                 }
             }
         }
-        return filenameCache[key]
+        return filenameCache.get(key)
     }
 
     private fun findFilenameFeatureClass(media: Any, fallback: ClassLoader): Class<*> {

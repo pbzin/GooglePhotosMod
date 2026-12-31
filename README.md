@@ -24,8 +24,8 @@ Mods and enhancements for the Google Photos app via LSPosed. This module adds us
 
 ## Features (Hooks)
 
-### 🎥 Real Filename Display
-Displays the original video filename (e.g., `video_01.mp4`, `vacation.mkv`) directly on Google Photos album grids and the Recently Added section.
+### 🖼️ Real Filename Display
+Displays the original photo or video filename (e.g., `IMG_001.jpg`, `video_01.mp4`) directly on Google Photos album grids and the Recently Added section.
 *   **How it works**: Uses `PhotoCellView.draw` in `AlbumActivity` and `SearchActivity` to load each media item's filename for quick identification without opening details.
 
 ### ⏳ Backup Optimization (Smart Hold)
@@ -37,7 +37,7 @@ Prevents the system from prematurely terminating Google Photos backup tasks whil
 *   Android 8.0 (Oreo) or higher.
 *   **LSPosed** environment configured and active.
 *   Google Photos installed (`com.google.android.apps.photos`).
-    *   **Compatible Google Photos version (tested)**: `8.4.0.1038368332` (album and Recently Added filename display tested).
+    *   **Compatible Google Photos version (tested)**: `8.4.0.1038368332` (video filenames tested in albums and Recently Added; photo filename support confirmed on Sapphire with Vector).
 
 ## Installation
 
@@ -45,6 +45,8 @@ Prevents the system from prematurely terminating Google Photos backup tasks whil
 2.  Install the module and enable it in the LSPosed manager, selecting Google Photos as the scope.
 3.  Restart Google Photos (Force Stop) for changes to take effect.
 4.  Access the module settings to enable or disable the available mods.
+
+**ADB updates:** If Vector reports that the installed module APK path cannot be found, use a normal (non-incremental) installation: `adb install --no-incremental -r GooglePhotosMod-1.11-release.apk`. Incremental installation made the APK invisible in the Vector daemon mount namespace on the tested device. Force-stop and reopen Google Photos after the update.
 
 ---
 *Note: This project is an Xposed module and has no official affiliation with Google.*
